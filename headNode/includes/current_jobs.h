@@ -3,7 +3,7 @@
 
 int chg_status(int id);
 int clear_queue(void);
-void save_job(int id, const char *comm, int cpu, const char *mem, int gpu, double priority, const char *out, const char *stat);
+void save_job(int id, const char *comm, int cpu, const char *mem, int gpu, double priority, const char *out, const char *stat, time_t max_time);
 int gen_id();
 double get_priority(int time, int cpus, int id);
 void update_time(double time);

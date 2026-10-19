@@ -6,14 +6,16 @@
 #include <sys/socket.h>
 #include <string.h>
 #include <unistd.h>
+#include <limits.h>
 #include "../includes/types.h"
 #include "../includes/utils.h"
+#include "../includes/logger.h"
 
 #define PORT 5000
 #define BUFFER_SIZE 1000
+#define BUFFER_MAX 1024
 
 void set_all_Free() {
-
     ConfigInfo * config;
     config = get_config_info();
 
@@ -57,8 +59,7 @@ void update_status(int core, char * host) {
 
     FILE * fp = fopen(file_name, "r+");
     if (!fp) {
-        printf("Failed to open nodes.json");
-        fflush(stdout);
+        log_message("Failed to open nodes.json", WARN);
         return;
     }
 
@@ -265,8 +266,7 @@ char * from_node_ssh(const char * ip) {
 void save_to_rankfile(const ResourceInfo *cpu_info, const ResourceInfo *gpu_info, const char *hostname) {
     ConfigInfo * config;
     config = get_config_info();
-
-    char file_name[200];
+    char file_name[PATH_MAX];
     printf("Opening %s/rankfile.txt", config->data_dir);
     sprintf(file_name, "%s/rankfile.txt", config->data_dir);
     FILE *file = fopen(file_name, "a");

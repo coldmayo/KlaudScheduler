@@ -4,18 +4,18 @@ CFLAGS := -Wall
 SRC := src
 INCLUDE := includes
 
-GEN_NODES_SRCS := $(SRC)/nodes_list_main.c $(SRC)/nodes_list.c $(SRC)/cJSON.c $(SRC)/utils.c
-GEN_NODES_HDRS := $(INCLUDE)/nodes_list.h $(INCLUDE)/types.h $(INCLUDE)/utils.h
-DISPATCH_SRCS := $(SRC)/dispatch.c $(SRC)/current_jobs.c $(SRC)/nodes_list.c $(SRC)/cJSON.c $(SRC)/utils.c $(SRC)/node_status.c
-DISPATCH_HDRS := $(INCLUDE)/current_jobs.h $(INCLUDE)/nodes_list.h $(INCLUDE)/types.h
-MAIN_SRCS := $(SRC)/main.c $(SRC)/current_jobs.c $(SRC)/cJSON.c $(SRC)/utils.c $(SRC)/klaud_files.c
-MAIN_HDRS := $(INCLUDE)/current_jobs.h $(INCLUDE)/types.h $(INCLUDE)/utils.h $(INCLUDE)/klaud_files.h
-KTRACK_SRCS := $(SRC)/ktrack.c $(SRC)/utils.c $(SRC)/cJSON.c
-KTRACK_HDRS := $(SRC)/cJSON.h $(INCLUDE)/utils.h
-KCANCEL_SRCS := $(SRC)/kcancel.c $(SRC)/utils.c $(SRC)/current_jobs.c $(SRC)/cJSON.c
-KCANCEL_HDRS := $(INCLUDE)/utils.h $(INCLUDE)/current_jobs.h $(INCLUDE)/types.h
-KMANAGE_SRCS := $(SRC)/kmanage.c $(SRC)/utils.c $(SRC)/cJSON.c $(SRC)/node_status.c
-KMANAGE_HDRS := $(INCLUDE)/utils.h $(SRC)/cJSON.h $(INCLUDE)/node_status.h
+GEN_NODES_SRCS := $(SRC)/nodes_list_main.c $(SRC)/nodes_list.c $(SRC)/cJSON.c $(SRC)/utils.c $(SRC)/logger.c
+GEN_NODES_HDRS := $(INCLUDE)/nodes_list.h $(INCLUDE)/types.h $(INCLUDE)/utils.h $(INCLUDE)/logger.h
+DISPATCH_SRCS := $(SRC)/dispatch.c $(SRC)/current_jobs.c $(SRC)/nodes_list.c $(SRC)/cJSON.c $(SRC)/utils.c $(SRC)/node_status.c $(SRC)/logger.c
+DISPATCH_HDRS := $(INCLUDE)/current_jobs.h $(INCLUDE)/nodes_list.h $(INCLUDE)/types.h $(INCLUDE)/logger.h
+MAIN_SRCS := $(SRC)/main.c $(SRC)/current_jobs.c $(SRC)/cJSON.c $(SRC)/utils.c $(SRC)/klaud_files.c $(SRC)/logger.c
+MAIN_HDRS := $(INCLUDE)/current_jobs.h $(INCLUDE)/types.h $(INCLUDE)/utils.h $(INCLUDE)/klaud_files.h $(INCLUDE)/logger.h
+KTRACK_SRCS := $(SRC)/ktrack.c $(SRC)/utils.c $(SRC)/cJSON.c $(SRC)/logger.c
+KTRACK_HDRS := $(SRC)/cJSON.h $(INCLUDE)/utils.h $(INCLUDE)/logger.h
+KCANCEL_SRCS := $(SRC)/kcancel.c $(SRC)/utils.c $(SRC)/current_jobs.c $(SRC)/cJSON.c $(SRC)/logger.c
+KCANCEL_HDRS := $(INCLUDE)/utils.h $(INCLUDE)/current_jobs.h $(INCLUDE)/types.h $(INCLUDE)/logger.h
+KMANAGE_SRCS := $(SRC)/kmanage.c $(SRC)/utils.c $(SRC)/cJSON.c $(SRC)/node_status.c $(SRC)/logger.c
+KMANAGE_HDRS := $(INCLUDE)/utils.h $(SRC)/cJSON.h $(INCLUDE)/node_status.h $(INCLUDE)/logger.h
 
 all: get-nodes dispatch klaudrun ktrack kcancel kmanage
 

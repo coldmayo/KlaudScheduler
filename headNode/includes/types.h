@@ -62,6 +62,7 @@ typedef struct {
 	char * get_nodes_strat;
 	char * dir;
 	char * data_dir;
+	char * log_dir;
 } ConfigInfo;
 
 #endif // types_h_INCLUDED

@@ -8,17 +8,16 @@
 #include "../includes/node_status.h"
 #include "../includes/types.h"
 #include "../includes/utils.h"
-
+#include "../includes/logger.h"
 
 CLUSTERINFO * cluster_info(void) {
-	ConfigInfo *config = get_config_info();
+	const ConfigInfo *config = get_config_info();
 	if (config == NULL) {
 		return NULL;
 	}
 
 	char file_path[150];
-	snprintf(file_path, sizeof(file_path), "%s/nodes.json",
-			 config->data_dir);
+	snprintf(file_path, sizeof(file_path), "%s/nodes.json", config->data_dir);
 
 	pthread_mutex_lock(&file_lock);
 	cJSON *root = read_json(file_path);
@@ -76,6 +75,7 @@ NODEINFO * node_info(const char * addr) {
 	char file_ram[50];
 	char * conts;
 	char * hostname = ip_alias(addr);
+	char mess[500];
 
 	sprintf(file_cpu, "cpu_%s.txt", hostname);
 	sprintf(file_ram, "ram_%s.txt", hostname);
@@ -102,7 +102,8 @@ NODEINFO * node_info(const char * addr) {
     	    }
         
 	} else {
-	    printf("Could not find CPU stats for %s\n", hostname);
+	    sprintf(mess, "Could not find CPU stats for %s\n", hostname);
+		log_message(mess, WARN);
 	}
 
 	// per core usage

@@ -22,14 +22,18 @@ Open up an issue for any features you want to see in the future!
 - [x] Instead of the current nodes.json population strat, use ssh to get node info (like node_status.c)
 	- [x] TEST this out
 	- [x] Also use klaudconfig to filter out nodes not needed :>
+- [x] Add a way for the user to set a maximum runtime
+- [x] Add a working directory field for jobs.json
+	- You can run all of the executables from anywhere (saved to HOME/.local/bin/)
+- [x] Figure out how this would work in a situation with muliple users
 
 # Not Done
 
-- [ ] Figure out how this would work in a situation with muliple users
-	- [ ] When this does happen, implement Fair Share for priority system
-- [ ] Add a way for the user to set a maximum runtime
-- [ ] Add a working directory field for jobs.json
-	- You can run all of the executables from anywhere (saved to HOME/.local/bin/)
+- [ ] Get more advanced metrics: number of queued/running jobs, node availability, job durations, scheduling latency
+- [ ] Better logging
+	- [ ] no printf(), make some logging system that writes logs to log/klaudscheduler
+	- [ ] have job errors print to .out files as well
+- [ ] Implement other priority systems like Fair Share
 - [ ] Add a command where the user can check the resources used in the cluster? Similar to sinfo in slurm
 - [ ] For the ktrack command add a way to add comma delimited args into 1 filter
 	- i.e. --ID=1000,1001
