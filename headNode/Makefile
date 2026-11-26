@@ -6,10 +6,10 @@ INCLUDE := includes
 
 GEN_NODES_SRCS := $(SRC)/nodes_list_main.c $(SRC)/nodes_list.c $(SRC)/cJSON.c $(SRC)/utils.c $(SRC)/logger.c
 GEN_NODES_HDRS := $(INCLUDE)/nodes_list.h $(INCLUDE)/types.h $(INCLUDE)/utils.h $(INCLUDE)/logger.h
-DISPATCH_SRCS := $(SRC)/dispatch.c $(SRC)/current_jobs.c $(SRC)/nodes_list.c $(SRC)/cJSON.c $(SRC)/utils.c $(SRC)/node_status.c $(SRC)/logger.c
-DISPATCH_HDRS := $(INCLUDE)/current_jobs.h $(INCLUDE)/nodes_list.h $(INCLUDE)/types.h $(INCLUDE)/logger.h
-MAIN_SRCS := $(SRC)/main.c $(SRC)/current_jobs.c $(SRC)/cJSON.c $(SRC)/utils.c $(SRC)/klaud_files.c $(SRC)/logger.c
-MAIN_HDRS := $(INCLUDE)/current_jobs.h $(INCLUDE)/types.h $(INCLUDE)/utils.h $(INCLUDE)/klaud_files.h $(INCLUDE)/logger.h
+DISPATCH_SRCS := $(SRC)/dispatch.c $(SRC)/current_jobs.c $(SRC)/nodes_list.c $(SRC)/cJSON.c $(SRC)/utils.c $(SRC)/node_status.c $(SRC)/logger.c $(SRC)/user_data.c
+DISPATCH_HDRS := $(INCLUDE)/current_jobs.h $(INCLUDE)/nodes_list.h $(INCLUDE)/types.h $(INCLUDE)/logger.h $(INCLUDE)/user_data.h
+MAIN_SRCS := $(SRC)/main.c $(SRC)/current_jobs.c $(SRC)/cJSON.c $(SRC)/utils.c $(SRC)/klaud_files.c $(SRC)/logger.c $(SRC)/user_data.c
+MAIN_HDRS := $(INCLUDE)/current_jobs.h $(INCLUDE)/types.h $(INCLUDE)/utils.h $(INCLUDE)/klaud_files.h $(INCLUDE)/logger.h $(SRC)/user_data.c
 KTRACK_SRCS := $(SRC)/ktrack.c $(SRC)/utils.c $(SRC)/cJSON.c $(SRC)/logger.c
 KTRACK_HDRS := $(SRC)/cJSON.h $(INCLUDE)/utils.h $(INCLUDE)/logger.h
 KCANCEL_SRCS := $(SRC)/kcancel.c $(SRC)/utils.c $(SRC)/current_jobs.c $(SRC)/cJSON.c $(SRC)/logger.c
