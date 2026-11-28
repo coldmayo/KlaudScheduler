@@ -38,8 +38,8 @@ int main(int argc, char ** argv) {
         }
     }
 
-    char file_name[200];
-    sprintf(file_name, "%s/rankfile.txt", config->data_dir);
+    char file_name[BUFFER_MAX];
+    snprintf(file_name, sizeof(file_name), "%s/rankfile.txt", config->data_dir);
     FILE *rankfile = fopen(file_name, "w");
     if (rankfile) {
         fclose(rankfile);

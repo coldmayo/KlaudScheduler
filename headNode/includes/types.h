@@ -4,8 +4,12 @@
 #include "../src/cJSON.h"
 #include <time.h>
 #include <stdbool.h>
+#define BUFFER_MAX 1024
 #define MAX_CORES 256
 #define MAX_NODES 100
+#define MAX_HOSTS 64
+#define MAX_COMMS 64
+#define MAX_CPUS 64
 
 typedef struct {
     int num_nodes;
@@ -21,31 +25,31 @@ typedef struct {
 } HEALTH;
 
 typedef struct {
-	int * cpu_cores;
-	char * hosts[100];
+	int cpu_cores[MAX_CORES];
+	char hosts[MAX_CPUS][MAX_HOSTS];
 	int num_hosts;
 	bool free;
 } CPUout;
 
 typedef struct {
 	cJSON * job;
-	CPUout * c;
+	CPUout c;
 	time_t start;
 } EXECUTE;
 
 typedef struct {
     int cores;
-    char ** commands;
+    char commands[MAX_COMMS][BUFFER_MAX];
     int num_commands;
-    char *command;
-    char * outfile;
+    char command[BUFFER_MAX];
+    char outfile[BUFFER_MAX];
     time_t max_time;
 } E_Job;
 
 typedef struct {
 	float cpuUse;
 	int num_cores;
-	float coreUse[12];
+	float coreUse[MAX_CORES];
 	float ram_usage;
 } NODEINFO;
 
@@ -55,14 +59,14 @@ typedef struct {
 } ResourceInfo;
 
 typedef struct {
-	char * priority_type;
+	char priority_type[BUFFER_MAX];
 	bool lottery;
 	bool aging;
-	char ** ignore_hosts;
-	char * get_nodes_strat;
-	char * dir;
-	char * data_dir;
-	char * log_dir;
+	char ignore_hosts[MAX_HOSTS][BUFFER_MAX];
+	char get_nodes_strat[BUFFER_MAX];
+	char dir[BUFFER_MAX];
+	char data_dir[BUFFER_MAX];
+	char log_dir[BUFFER_MAX];
 } ConfigInfo;
 
 #endif // types_h_INCLUDED

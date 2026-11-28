@@ -27,15 +27,7 @@ int check_args(const char *arg) {
 }
 
 int get_info(int argc, char *argv[], E_Job *job) {
-    job->command = malloc(256);
-    job->outfile = malloc(256);
-    char * klaud_file = malloc(256);
-	
-    if (!job->command) {
-        printf("Memory allocation failed!\n");
-        exit(EXIT_FAILURE);
-        return -2;
-    }
+    char klaud_file[BUFFER_MAX];
 
     for (int i = 1; i < argc; i++) {
         int index = check_args(argv[i]);
@@ -81,19 +73,17 @@ int get_info(int argc, char *argv[], E_Job *job) {
 			if (value) {
 				strncpy(klaud_file, value+1, 255);
 				klaud_file[255] = '\0';
-				E_Job * file_job = read_klaud_file(klaud_file);
-				if (file_job) {
-					job->cores = file_job->cores;
-					if (file_job->command) {
-						strncpy(job->command, file_job->command, 255);
+				E_Job file_job = read_klaud_file(klaud_file);
+				
+					job->cores = file_job.cores;
+					if (file_job.command) {
+						strncpy(job->command, file_job.command, 255);
 						job->command[255] = '\0';
 					}
-					if (file_job->outfile) {
-						strncpy(job->outfile, file_job->outfile, 255);
+					if (file_job.outfile) {
+						strncpy(job->outfile, file_job.outfile, 255);
 						job->outfile[255] = '\0';
 					}
-				}
-				free(file_job);
 				return 0;
 			}
         } else if (index == 4) {
@@ -134,7 +124,7 @@ wrong:
         return EXIT_FAILURE;
     }
     
-    E_Job job = {0, NULL, 0, NULL, NULL};
+    E_Job job;
     int ret = get_info(argc, argv, &job);
 	if (ret == -1) {
 		goto wrong;

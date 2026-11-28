@@ -64,16 +64,6 @@ char * read_file(char * file_name) {
 	return str;
 }
 
-static void set_str(char **dst, const char *val) {
-    char *copy = strdup(val);
-    if (!copy) {
-        log_message("set_str: strdup failed", WARN);
-        return;
-    }
-    free(*dst);
-    *dst = copy;
-}
-
 static void set_bool(bool *dst, const char *val) {
     if (strcmp(val, "true") == 0)       *dst = true;
     else if (strcmp(val, "false") == 0) *dst = false;
@@ -91,28 +81,24 @@ static void load_config(void) {
 
     char buf[PATH_MAX];
 
-    info->priority_type   = strdup("FIFO");
-    info->get_nodes_strat = strdup("SSH");
+    sprintf(info->priority_type, "%s", "FIFO");
+    sprintf(info->get_nodes_strat, "%s", "SSH");
     info->lottery = false;
-    info->aging   = true;
+    info->aging = true;
 
-    snprintf(buf, sizeof buf, "%s/KlaudScheduler/headNode", home);
-    info->dir = strdup(buf);
-    info->data_dir = strdup("/home/shared");
-    snprintf(buf, sizeof buf, "%s/KlaudScheduler/logs", home);
-    info->log_dir = strdup(buf);
+    sprintf(info->dir, "%s/KlaudScheduler/headNode", home);
+    
+    sprintf(info->data_dir,"%s", "/home/shared");
+    sprintf(info->log_dir , "%s/KlaudScheduler/logs", home);
 
-    info->ignore_hosts = calloc(MAX_IGNORE_HOSTS, sizeof(char *));
     int n_hosts = 0;
-    if (info->ignore_hosts) {
-        info->ignore_hosts[n_hosts++] = strdup("127.0.0.1");
-        info->ignore_hosts[n_hosts++] = strdup("::1");
-    }
+    sprintf(info->ignore_hosts[n_hosts++], "%s", "127.0.0.1");
+    sprintf(info->ignore_hosts[n_hosts++], "%s", "::1");
 
     snprintf(buf, sizeof buf, "%s/.klaudrc", home);
     FILE *f = fopen(buf, "r");
     if (f) {
-        char line[600];
+        char line[BUFFER_MAX];
         while (fgets(line, sizeof line, f)) {
             line[strcspn(line, "\r\n")] = '\0';
 
@@ -125,16 +111,16 @@ static void load_config(void) {
             char *val = strtok_r(NULL, " \t", &save);
             if (!key || !val) continue;
 
-            if      (strcmp(key, "set-priority-lottery") == 0) set_bool(&info->lottery, val);
-            else if (strcmp(key, "set-priority-aging") == 0)   set_bool(&info->aging, val);
-            else if (strcmp(key, "set-priority") == 0)         set_str(&info->priority_type, val);
-            else if (strcmp(key, "set-nodes-strat") == 0)      set_str(&info->get_nodes_strat, val);
-            else if (strcmp(key, "set-dir") == 0)              set_str(&info->dir, val);
-            else if (strcmp(key, "ignore-host") == 0 && info->ignore_hosts) {
+            if (strcmp(key, "set-priority-lottery") == 0) set_bool(&info->lottery, val);
+            else if (strcmp(key, "set-priority-aging") == 0) set_bool(&info->aging, val);
+            else if (strcmp(key, "set-priority") == 0) sprintf(info->priority_type, "%s", val);
+            else if (strcmp(key, "set-nodes-strat") == 0) sprintf(info->get_nodes_strat, "%s", val);
+            else if (strcmp(key, "set-dir") == 0) sprintf(info->dir, "%s", val);
+            else if (strcmp(key, "ignore-host") == 0) {
                 for (char *h = val; h && n_hosts < MAX_IGNORE_HOSTS;
                      h = strtok_r(NULL, " \t", &save)) {
                     char *copy = strdup(h);
-                if (copy) info->ignore_hosts[n_hosts++] = copy;
+                if (copy) sprintf(info->ignore_hosts[n_hosts++], "%s" , copy);
                      }
             }
         }
@@ -151,8 +137,8 @@ const ConfigInfo *get_config_info(void) {
 
 int lock_jobs(void) {
     const ConfigInfo * config = get_config_info();
-    char path[PATH_MAX];
-    snprintf(path, sizeof(path), "%s/jobs.lock", config->data_dir);
+    char path[BUFFER_MAX];
+    sprintf(path, "%s/jobs.lock", config->data_dir);
     int fd = open(path, O_CREAT | O_RDWR, 0660);
     if (fd < 0) return -1;
     fchmod(fd, 0660);
@@ -173,11 +159,7 @@ bool allowed_ip(const char *ip) {
         return false;
     }
 
-    if (!config->ignore_hosts) {
-        return true;
-    }
-
-    for (int i = 0; config->ignore_hosts[i] != NULL; i++) {
+    for (int i = 0; config->ignore_hosts[i] != "\0"; i++) {
         if (strcmp(ip, config->ignore_hosts[i]) == 0) {
             return false;
         }
@@ -295,16 +277,16 @@ char * ip_alias(char * ip) {
     return result;
 }
 
-void gen_rankfile(int id, CPUout * c) {
+void gen_rankfile(int id, CPUout c) {
 
-        const ConfigInfo * config = get_config_info();
+    const ConfigInfo * config = get_config_info();
 
-        char file_name[100];
-        sprintf(file_name, "%s/%d_rankfile.txt", config->dir, id);
-        FILE *file = fopen(file_name, "w+");
+    char file_name[BUFFER_MAX];
+    sprintf(file_name, "%s/%d_rankfile.txt", config->dir, id);
+    FILE *file = fopen(file_name, "w+");
         
-        for (int i = 0; c->hosts[i] != NULL; i++) {
-	    fprintf(file, "rank %d=%s slot=%d\n", i, ip_alias(c->hosts[i]), c->cpu_cores[i]);
+    for (int i = 0; c.hosts[i] != "\0"; i++) {
+	    fprintf(file, "rank %d=%s slot=%d\n", i, ip_alias(c.hosts[i]), c.cpu_cores[i]);
 	}
 	
 	fclose(file);
@@ -313,12 +295,12 @@ void gen_rankfile(int id, CPUout * c) {
 int cpu_ranks(char * hostname, int id) {
     const ConfigInfo * config = get_config_info();
 
-    char file_name[100];
+    char file_name[BUFFER_MAX];
     sprintf(file_name, "%s/%d_rankfile.txt", config->dir, id);
     FILE *file = fopen(file_name, "r");
     if (!file) return 0;
 
-    char line[100];
+    char line[BUFFER_MAX];
     int count = 0;
 
     while (fgets(line, sizeof(line), file)) {

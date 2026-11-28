@@ -20,27 +20,25 @@
 #include "../includes/node_status.h"
 #include "../includes/logger.h"
 
-#define BUFFER_MAX 1024
-
 pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 pthread_cond_t cpu_available = PTHREAD_COND_INITIALIZER;
 extern char **environ;
 
-char * hostlist(CPUout * c, int id) {
-    char * hosts = malloc(70 * sizeof(char));
+char * hostlist(CPUout * c, int id, char * hosts) {
     hosts[0] = '\0';
-    for (int i = 0; c->hosts[i] != NULL; i++) {
-        char num[4];
+    for (int i = 0; c->num_hosts>i; i++) {
+        char num[5];
+        char * hostname = ip_alias(c->hosts[i]);
         if (i == 0) {
-            strcat(hosts, ip_alias(c->hosts[i]));
+            strcat(hosts, hostname);
             strcat(hosts, ":");
-            sprintf(num, "%d", cpu_ranks(ip_alias(c->hosts[i]), id));
+            sprintf(num, "%d", cpu_ranks(hostname, id));
             strcat(hosts, num);
         } else if (strcmp(c->hosts[i], c->hosts[i-1]) != 0) {
             strcat(hosts, ",");
-            strcat(hosts, ip_alias(c->hosts[i]));
+            strcat(hosts, hostname);
             strcat(hosts, ":");
-            sprintf(num, "%d", cpu_ranks(ip_alias(c->hosts[i]), id));
+            sprintf(num, "%d", cpu_ranks(hostname, id));
             strcat(hosts, num);
         }
     }
@@ -49,15 +47,14 @@ char * hostlist(CPUout * c, int id) {
 
 // for now, just doing jobs in submission order (First Come first Serve)
 cJSON * find_job() {
-    char mess[BUFFER_MAX];
-    const ConfigInfo * config = get_config_info();
-    if (!config || !config->data_dir) {
+	const ConfigInfo * config = get_config_info();
+    if (!config) {
         log_message("find_job: config unavailable", WARN);
         return NULL;
     }
 
     struct passwd pwd, *pw = NULL;
-    char pwbuf[1024];
+    char pwbuf[BUFFER_MAX];
     if (getpwuid_r(getuid(), &pwd, pwbuf, sizeof pwbuf, &pw) != 0 || !pw) {
         log_message("find_job: could not look up current user", WARN);
         return NULL;
@@ -82,42 +79,27 @@ cJSON * find_job() {
         cJSON * user = cJSON_GetObjectItem(job, "user");
         cJSON * max_time = cJSON_GetObjectItem(job, "max_time");
         cJSON * id = cJSON_GetObjectItem(job, "id");
-        
-        uid_t uid = getuid();
-        struct passwd *pw = getpwuid(uid);
+
 
         // Safe pointer checking
-        if (!status || !priority || !max_time || !user) {
+        if (!cJSON_IsString(status) || !cJSON_IsNumber(priority) || !cJSON_IsString(user) || !max_time) {
             log_message("Cancelling job: missing fields", INFO);
-            cancel_job(id->valueint, true);
+            if (cJSON_IsString(id)) cancel_job(atoi(id->valuestring), true);
             continue;
         }
 
-        if (strcmp(status->valuestring, "QUEUED") == 0 && strcmp(user->valuestring, pw->pw_name) == 0) {
-            double prior = priority->valuedouble;
-            sprintf(mess, "QUEUED job found with priority %f", prior);
-            log_message(mess, INFO);
-            if (prior > biggest) {
-                sprintf(mess, "New highest priority: %f", prior);
-                log_message(mess, DEBUG);
-                biggest = prior;
-                if (biggest_job) {
-                    cJSON_Delete(biggest_job);
-                }
-                biggest_job = cJSON_Duplicate(job, 1);
-                if (!biggest_job) {
-                    log_message("Failed to duplicate job", WARN);
-                }
-            }
+
+        if (priority->valuedouble > biggest && strcmp(status->valuestring, "QUEUED") == 0 && strcmp(user->valuestring, pw->pw_name) == 0) {
+            cJSON *dup = cJSON_Duplicate(job, 1);
+            if (!dup) { log_message("Failed to duplicate job", WARN); continue; }
+            if (biggest_job) cJSON_Delete(biggest_job);
+            biggest_job = dup;
+            biggest = priority->valuedouble;
         }
     }
 
     //printf("Highest priority found: %d\n", biggest);
     cJSON_Delete(jobs_array);
-
-    if (biggest == 0) {
-        return NULL;
-    }
 
     return biggest_job;
 }
@@ -125,6 +107,7 @@ cJSON * find_job() {
 void clean_up(cJSON * job, CPUout * c, double time) {
     if (!job || !c) {
         log_message("NULL JOB or CPUout in cleanup()", WARN);
+        return;
     }
     cJSON * id = cJSON_GetObjectItem(job, "job_id");
     char mess[BUFFER_MAX];
@@ -132,7 +115,7 @@ void clean_up(cJSON * job, CPUout * c, double time) {
     log_message(mess, INFO);
     chg_status(atoi(id->valuestring));
     update_time(time);
-    for (int i = 0; c->hosts[i] != NULL && i < 20; i++) {
+    for (int i = 0; c->num_hosts>i && i < 20; i++) {
         //if (c->cpu_cores[i] == 0) continue;
         sprintf(mess, "Change core %d status from host %s\n", c->cpu_cores[i], c->hosts[i]);
         log_message(mess, INFO);
@@ -146,10 +129,10 @@ static pid_t spawn_job(const char *hosts, const char *rankfile, const char *comm
     char map[400];
     snprintf(map, sizeof(map), "rankfile:file=%s", rankfile);
 
-    char cmd_copy[512];
+    char cmd_copy[BUFFER_MAX];
     snprintf(cmd_copy, sizeof(cmd_copy), "%s", command);
 
-    char *argv[64];
+    char *argv[BUFFER_MAX];
     int n = 0;
     argv[n++] = "mpirun";
     argv[n++] = "--host";
@@ -185,50 +168,52 @@ static pid_t spawn_job(const char *hosts, const char *rankfile, const char *comm
 
 void * execute_job(void * args) {
     EXECUTE * input = (EXECUTE *) args;
-    CPUout * c = input->c;
+    CPUout c = input->c;
     time_t start = input->start;
     time_t end;
-    char * hosts;
+    char hosts[BUFFER_MAX];
     char mess[BUFFER_MAX];
+    char rankfile_name[BUFFER_MAX] = "";
+    int status = 0;
+
     log_message("Starting Execution", INFO);
     //char cmd[700];
-    char rankfile_name[BUFFER_MAX];
     
     const ConfigInfo * config = get_config_info();
-    if (!config || !config->data_dir) {
+    if (!config) {
         log_message("execute_job: config unavailable", WARN);
-        return NULL;
+        goto release;
     }
 
-    cJSON * job_copy = cJSON_Duplicate(input->job, 1);
+    cJSON * job_copy = input->job;
     free(input);
 
     if (!job_copy) {
         log_message("Failed to duplicate JSON info for job :(", INFO);
-        goto clean_cpu;
+        goto release;
     }
 	cJSON * run = cJSON_GetObjectItem(job_copy, "command");
 	cJSON * id = cJSON_GetObjectItem(job_copy, "job_id");
 	cJSON * outf = cJSON_GetObjectItem(job_copy, "output");
 
-    if (!config || !config->dir || !cJSON_IsString(run) || !cJSON_IsString(id)) {
+    if (!config || !cJSON_IsString(run) || !cJSON_IsString(id)) {
         log_message("execute_job: bad job or config", ERROR);
-        return NULL;
+        goto release;
     }
 	
-	char outfile[255];
+	char outfile[BUFFER_MAX];
 	if (strcmp("\0", outf->valuestring) == 0) {
 	    sprintf(outfile, "%s_output.out", id->valuestring);
 	} else {
 	    sprintf(outfile, "%s", outf->valuestring);
 	}
 	
-	gen_rankfile(atoi(id->valuestring), c);
+	gen_rankfile(atoi(id->valuestring), &c);
 
 	// rankfile format: rank <rank_id>=<hostname> slot=<core_binding>
 	// make rankfile for every task it seems
 
-    hosts = hostlist(c, atoi(id->valuestring));
+    hostlist(&c, atoi(id->valuestring), hosts);
 	sprintf(mess, "Hosts: %s\n", hosts);
     log_message(mess, INFO);
     sprintf(rankfile_name, "%s/%s_rankfile.txt", config->dir, id->valuestring);
@@ -240,7 +225,6 @@ void * execute_job(void * args) {
         log_message("Failed to spawn job", DEBUG);
     } else {
         set_job_pid(atoi(id->valuestring), pid);
-        int status;
         pid_t r;
         do { r = waitpid(pid, &status, 0); } while (r == -1 && errno == EINTR);
 
@@ -256,50 +240,41 @@ void * execute_job(void * args) {
     }
 
     log_message("Finished!", INFO);
-    time(&end);
-    pthread_mutex_lock(&lock);
-    clean_up(job_copy, c, difftime(end, start));
-    pthread_mutex_unlock(&lock);
     
     // cleaning
-    
-    remove(rankfile_name);
-    cJSON_Delete(job_copy);
-clean_cpu:
-    fflush(stdout);
-    for (int i = 0; i < c->num_hosts; i++) {
-        free(c->hosts[i]);
-    }
-    free(c->cpu_cores);
-    free(c);
-    
-    pthread_cond_signal(&cpu_available);
-    return NULL;
+    release:
+        time(&end);
+        pthread_mutex_lock(&lock);
+        clean_up(job_copy, &c, difftime(end, start));
+        pthread_cond_signal(&cpu_available);   // signal while holding the lock
+        pthread_mutex_unlock(&lock);
+
+        if (rankfile_name[0]) {
+            remove(rankfile_name);
+        }
+        cJSON_Delete(job_copy);
+        return NULL;
 }
 
 void cpu_avail(int cpu_num, CPUout * c) {
-    memset(c, 0, sizeof(CPUout));
-    int * cpus_needed = malloc(sizeof(int) * cpu_num);
-    if (!cpus_needed) {
-        c->free = false;
-        return;
-    }
-    char file_path[BUFFER_MAX];
-    char mess[BUFFER_MAX];
-    
-    const ConfigInfo * config = get_config_info();
-    if (!config || !config->data_dir) {
+
+    memset(c, 0, sizeof *c);
+
+    if (cpu_num <= 0 || cpu_num > MAX_CPUS) return;
+
+    const ConfigInfo *config = get_config_info();
+    if (!config) {
         log_message("cpu_avail: config unavailable", WARN);
         return;
     }
 
-    sprintf(file_path, "%s/nodes.json", config->data_dir);
+    char file_path[BUFFER_MAX];
+    snprintf(file_path, sizeof(file_path), "%s/nodes.json", config->data_dir);
     
     cJSON *root = read_json(file_path);
 
     if (!root || !cJSON_IsObject(root)) {
         cJSON_Delete(root);
-        free(cpus_needed);
         c->free = false;
         return;
     }
@@ -308,91 +283,70 @@ void cpu_avail(int cpu_num, CPUout * c) {
 
     if (!node_array || !cJSON_IsArray(node_array)) {
         cJSON_Delete(root);
-        free(cpus_needed);
         c->free = false;
         return;
     }
 
-    int cpu_av = 0;
-    cJSON * node = NULL;
+    int found = 0;
+    cJSON * node;
     cJSON_ArrayForEach(node, node_array) {
-        cJSON * host = cJSON_GetObjectItem(node, "hostname");
-        cJSON * cpus = cJSON_GetObjectItem(node, "cpus");
+        const cJSON *host = cJSON_GetObjectItem(node, "hostname");
+        const cJSON *cpus = cJSON_GetObjectItem(node, "cpus");
+        if (!cJSON_IsString(host) || !cJSON_IsArray(cpus)) continue;
 
-        if (!host || !cpus || !host->valuestring) continue;
+        // Skip the whole node if its hostname won't fit
+        if (strlen(host->valuestring) >= MAX_HOSTS) continue;
 
-        cJSON * cpu = NULL;
-        cJSON * cpu_item = NULL;
-        cJSON_ArrayForEach(cpu_item, cpus) {
-            cpu = cpu_item;
-            cJSON * core = cJSON_GetObjectItem(cpu, "core #");
-            cJSON * status = cJSON_GetObjectItem(cpu, "avail");
+        cJSON *item;
+        cJSON_ArrayForEach(item, cpus) {
+            const cJSON *core = cJSON_GetObjectItem(item, "core #");
+            const cJSON *status = cJSON_GetObjectItem(item, "avail");
+            if (!cJSON_IsString(core) || !cJSON_IsString(status)) continue;
+            if (strcmp(status->valuestring, "FREE") != 0) continue;
 
-            if (!core || !status || !core->valuestring || !status->valuestring) continue;
-
-            if (strcmp(status->valuestring, "FREE") == 0) {
-                cpus_needed[cpu_av] = atoi(core->valuestring);
-                c->hosts[cpu_av] = strdup(host->valuestring);
-                sprintf(mess, "%d %s", cpus_needed[cpu_av], c->hosts[cpu_av]);
-                log_message(mess, INFO);
-                if (!c->hosts[cpu_av]) {
-                    for (int i = 0; i < cpu_av; i++) {
-                        free(c->hosts[i]);
-                    }
-                    free(cpus_needed);
-                    cJSON_Delete(root);
-                    c->free = false;
-                    return;
-                }
-                cpu_av++;
-                if (cpu_av >= cpu_num) break;
-            }
+            memcpy(c->hosts[found], host->valuestring, strlen(host->valuestring) + 1);
+            c->cpu_cores[found] = atoi(core->valuestring);
+            if (++found >= cpu_num) goto scan_done;
         }
-        if (cpu_av >= cpu_num) break;
     }
-
+    scan_done:
     cJSON_Delete(root);
-    c->num_hosts = cpu_av;
-    if (cpu_av >= cpu_num) {
-        c->cpu_cores = cpus_needed;
-        c->free = true;
-    } else {
-        for (int i = 0; i < cpu_av; i++) {
-            free(c->hosts[i]);
-        }
-        free(cpus_needed);
-        c->free = false;
+
+    if (found < cpu_num) {
+        //memset(c, 0, sizeof *c);
+        return;
     }
+
+    c->num_hosts = found;
+    c->free = true;
+
+    char mess[BUFFER_MAX];
+    snprintf(mess, sizeof mess, "cpu_avail: reserved %d core(s), first is %d on %s", found, c->cpu_cores[0], c->hosts[0]);
+    log_message(mess, INFO);
 }
 
 void * check_time(void * args) {
-    time_t start, check;
-    time(&start);
-	while (1) {
-	    time(&check);
-    	    double time_diff = difftime(check, start);
-    	    if (time_diff >= 10.0) {
-        		updateNodeHealth();
-        		update_time(time_diff);
-        		time(&start);
-    		}
-	}
+    (void)args;
+    while (1) {
+        sleep(10);
+        updateNodeHealth();
+        update_time(10.0);
+    }
+    return NULL;
 }
 
 // for now, only do CPU only jobs
 int main() {
     int other_res;
-    int i = 0;
     time_t start;
-    char mess[BUFFER_MAX];
-    if (get_dispatch_count() == 0) {
+	if (get_dispatch_count() == 0) {
         set_all_Free();
     }
     pthread_t stat_thread;
     pthread_attr_t attr;
     pthread_attr_init(&attr);
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-    
+
     // Every 10 seconds track cpu health and update job uptime
     other_res = pthread_create(&stat_thread, NULL, check_time, NULL);
     if (other_res != 0) {
@@ -401,78 +355,57 @@ int main() {
     while (1) {
         time(&start);
         pthread_mutex_lock(&lock);
-        cJSON * job = find_job();
+        cJSON *job = find_job();
         if (!job) {
             pthread_mutex_unlock(&lock);
+            sleep(1);                          // don't spin
             continue;
         }
-        
-        cJSON * job_id = cJSON_GetObjectItem(job, "job_id");
-        sprintf(mess, "Found a job: %s\n", job_id->valuestring);
-        log_message(mess, INFO);
-        cJSON * resources = cJSON_GetObjectItem(job, "resources");
-        if (!resources) {
+
+        cJSON *job_id    = cJSON_GetObjectItem(job, "job_id");
+        cJSON *resources = cJSON_GetObjectItem(job, "resources");
+        cJSON *cpu_num   = resources ? cJSON_GetObjectItem(resources, "cpu") : NULL;
+
+        if (!cJSON_IsString(job_id) || !cJSON_IsNumber(cpu_num) ||
+            cpu_num->valueint <= 0 || cpu_num->valueint > MAX_CPUS) {
+            log_message("Rejecting job: bad id/resources/cpu count", ERROR);
+        if (cJSON_IsString(job_id)) cancel_job(atoi(job_id->valuestring), true);
+        cJSON_Delete(job);
             pthread_mutex_unlock(&lock);
-            sprintf(mess, "Job %s missing resources field\n", job_id->valuestring);
-            log_message(mess, ERROR);
-            continue;
-        }
+            continue;                          // otherwise it stays QUEUED and loops forever
+            }
 
-        cJSON * cpu_num = cJSON_GetObjectItem(resources, "cpu");
-        if (!cpu_num) {
-            sprintf(mess, "Job %s missing cpu feild\n", job_id->valuestring);
-            log_message(mess, ERROR);
-            pthread_mutex_unlock(&lock);
-            continue;
-        }
+            int cpuNum = cpu_num->valueint;
+            CPUout c;
+            cpu_avail(cpuNum, &c);
+            while (!c.free) {
+                log_message("Not avail", INFO);
+                pthread_cond_wait(&cpu_available, &lock);
+                cpu_avail(cpuNum, &c);
+            }
 
-        int cpuNum = cpu_num->valueint;
-        sprintf(mess, "# CPUs required by job %s are %d\n", job_id->valuestring, cpuNum);
-        log_message(mess, INFO);
+            chg_status(atoi(job_id->valuestring));
+            for (int j = 0; j < c.num_hosts; j++)
+                update_status(c.cpu_cores[j], c.hosts[j]);
 
-        CPUout* c = malloc(sizeof(CPUout));
-        cpu_avail(cpuNum, c);
-
-        while (!c->free) {
-            log_message("Not avail", INFO);
-            free(c);
-            pthread_cond_wait(&cpu_available, &lock);
-            
-            c=malloc(sizeof(CPUout));
-            cpu_avail(cpuNum, c);
-        }
-
-	// Make a separate thread for executing the job
-	
-        sprintf(mess, "Found %d core(s) for job %s\n", cpuNum, job_id->valuestring);
-        log_message(mess, INFO);
-
-        // Make sure the job is set to running, we don't want the same job to happen multiple times
-        cJSON * stat = cJSON_GetObjectItem(job, "status");
-        sprintf(mess, "Changing status of job %d from %s to RUNNING\n", atoi(job_id->valuestring), stat->valuestring);
-        log_message(mess, INFO);
-        chg_status(atoi(job_id->valuestring));
-        // Set the cores that will be used to Occupied so other jobs wont take them while this job is running
-        int j = 0;
-        for (j = 0; j < c->num_hosts; j++) {
-            update_status(c->cpu_cores[j], c->hosts[j]);
-        }
-
+        EXECUTE *input = malloc(sizeof *input);
         pthread_t thread;
-        EXECUTE* input = malloc(sizeof(EXECUTE));
-        input->job = cJSON_Duplicate(job, 1);
-        input->c = c;
-        input->start = start;
-
-        if (pthread_create(&thread, NULL, execute_job, input) != 0) {
-            log_message("Failed to make pthread", ERROR);
-            free(input->c);
-            free(input);
-            pthread_mutex_unlock(&lock);
-            continue;
+        if (!input) {
+            log_message("malloc failed", ERROR);
+            clean_up(job, &c, 0);              // release cores
+            cJSON_Delete(job);
+        } else {
+            input->job = job;                  // thread now owns it
+            input->c = c;
+            input->start = start;
+            if (pthread_create(&thread, &attr, execute_job, input) != 0) {
+                log_message("Failed to make pthread", ERROR);
+                clean_up(job, &c, 0);
+                cJSON_Delete(job);
+                free(input);
+            }
         }
         pthread_mutex_unlock(&lock);
-        i++;
     }
     pthread_attr_destroy(&attr);
     return 0;

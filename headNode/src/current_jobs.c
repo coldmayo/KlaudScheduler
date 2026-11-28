@@ -19,11 +19,9 @@
 #include <signal.h>
 #include <limits.h>
 
-#define BUFFER_MAX 1024
-
 int set_job_pid(int id_, int pid_) {
     const ConfigInfo *config = get_config_info();
-    if (!config || !config->data_dir) {
+    if (!config) {
         log_message("set_job_pid: config unavailable", WARN);
         return 1;
     }
@@ -64,7 +62,7 @@ int kill_job(int pid, bool force) {
 
 int cancel_job(int id_, bool force) {
     const ConfigInfo *config = get_config_info();
-    if (!config || !config->data_dir) {
+    if (!config) {
         log_message("cancel_job: config unavailable", WARN);
         return 1;
     }
@@ -143,7 +141,7 @@ int cancel_job(int id_, bool force) {
 // Higher the priority # the quicker it gets run
 double get_priority(int time, int cpus, int id) {
     const ConfigInfo * config = get_config_info();
-    if (!config || !config->data_dir) {
+    if (!config) {
         log_message("get_priority: config unavailable", WARN);
         return -1.0;
     }
@@ -175,12 +173,12 @@ double get_priority(int time, int cpus, int id) {
 int gen_id(void) {
 
     const ConfigInfo * config = get_config_info();
-    if (!config || !config->data_dir) {
+    if (!config) {
         log_message("gen_id: config unavailable", WARN);
         return -1;
     }
 
-    char file_path[200];
+    char file_path[BUFFER_MAX];
     sprintf(file_path, "%s/jobs.json", config->data_dir);
     cJSON * jobs_array = read_json(file_path);
     if (cJSON_GetArraySize(jobs_array) == 0) {
@@ -200,7 +198,7 @@ int gen_id(void) {
 int chg_status(int id_) {
 
     const ConfigInfo * config = get_config_info();
-    if (!config || !config->data_dir) {
+    if (!config) {
         log_message("chg_status: config unavailable", WARN);
         return -1;
     }
@@ -235,7 +233,7 @@ int chg_status(int id_) {
 
 void update_time(double elapsed) {
     const ConfigInfo *config = get_config_info();
-    if (!config || !config->data_dir) {
+    if (!config) {
         log_message("update_time: config unavailable", WARN);
         return;
     }
@@ -307,12 +305,12 @@ void update_time(double elapsed) {
 int clear_queue () {
 
     const ConfigInfo * config = get_config_info();
-    if (!config || !config->data_dir) {
+    if (!config) {
         log_message("clear_queue: config unavailable", WARN);
         return -1;
     }
 
-    char file_path[PATH_MAX];
+    char file_path[BUFFER_MAX];
     sprintf(file_path, "%s/jobs.json", config->data_dir);
 
     int lk = lock_jobs();
@@ -335,7 +333,7 @@ int clear_queue () {
 void save_job(int id, const char *comm, int cpu, const char *mem, int gpu, double priority, const char *out, const char *stat, time_t max_time) {
     
     const ConfigInfo * config = get_config_info();
-    if (!config || !config->data_dir) {
+    if (!config) {
         log_message("save_job: config unavailable", WARN);
         return;
     }

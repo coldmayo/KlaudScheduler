@@ -10,39 +10,27 @@
 #include "../includes/utils.h"
 #include "../includes/logger.h"
 
-CLUSTERINFO * cluster_info(void) {
+CLUSTERINFO cluster_info(void) {
 	const ConfigInfo *config = get_config_info();
-	if (config == NULL) {
-		return NULL;
-	}
+	CLUSTERINFO info;
 
-	char file_path[150];
+	char file_path[BUFFER_MAX];
 	snprintf(file_path, sizeof(file_path), "%s/nodes.json", config->data_dir);
 
 	pthread_mutex_lock(&file_lock);
 	cJSON *root = read_json(file_path);
 	pthread_mutex_unlock(&file_lock);
 
-	if (root == NULL) {
-		return NULL;
-	}
-
 	cJSON *node_array = cJSON_GetObjectItemCaseSensitive(root, "nodes");
 	if (!cJSON_IsArray(node_array)) {
 		cJSON_Delete(root);
-		return NULL;
-	}
-
-	CLUSTERINFO *info = calloc(1, sizeof(*info));
-	if (info == NULL) {
-		cJSON_Delete(root);
-		return NULL;
+		return info;
 	}
 
 	cJSON *node = NULL;
 
 	cJSON_ArrayForEach(node, node_array) {
-		if (info->num_nodes >= MAX_CORES) {
+		if (info.num_nodes >= MAX_CORES) {
 			break;
 		}
 
@@ -60,8 +48,8 @@ CLUSTERINFO * cluster_info(void) {
 			core_count++;
 		}
 
-		info->core_nums[info->num_nodes] = core_count;
-		info->num_nodes++;
+		info.core_nums[info.num_nodes] = core_count;
+		info.num_nodes++;
 	}
 
 	cJSON_Delete(root);
@@ -69,13 +57,13 @@ CLUSTERINFO * cluster_info(void) {
 }
 
 
-NODEINFO * node_info(const char * addr) {
-	char cmd[200];
-	char file_cpu[50];
-	char file_ram[50];
+NODEINFO node_info(const char * addr) {
+	char cmd[BUFFER_MAX];
+	char file_cpu[BUFFER_MAX];
+	char file_ram[BUFFER_MAX];
 	char * conts;
 	char * hostname = ip_alias(addr);
-	char mess[500];
+	char mess[BUFFER_MAX];
 
 	sprintf(file_cpu, "cpu_%s.txt", hostname);
 	sprintf(file_ram, "ram_%s.txt", hostname);
@@ -84,8 +72,8 @@ NODEINFO * node_info(const char * addr) {
 
 	system(cmd);
 
-	NODEINFO * info = malloc(sizeof(NODEINFO));
-	memset(info, 0, sizeof(NODEINFO));
+	NODEINFO info;
+	//memset(info, 0, sizeof(NODEINFO));
 
 	// Find cpu/node usage
 
@@ -96,9 +84,9 @@ NODEINFO * node_info(const char * addr) {
     	    int total = user + nice + system + idle + iowait + irq + softirq;
     	    if (total > 0.0) {
     	        int used = total - idle - iowait;
-	        info->cpuUse = (used*100.0)/total;
+	        info.cpuUse = (used*100.0)/total;
     	    } else {
-    	        info->cpuUse = 0.0;
+    	        info.cpuUse = 0.0;
     	    }
         
 	} else {
@@ -115,16 +103,16 @@ NODEINFO * node_info(const char * addr) {
             int total = user + nice + system + idle + iowait + irq + softirq;
             if (total > 0.0) {
                 int used = total - idle - iowait;
-                info->coreUse[cnt] = (used * 100.0) / total;
+                info.coreUse[cnt] = (used * 100.0) / total;
             } else {
-                info->coreUse[cnt] = 0.0;
+                info.coreUse[cnt] = 0.0;
             }
             cnt++;
             
         }
         ptr++;
     }
-    info->num_cores = cnt;
+    info.num_cores = cnt;
     free(conts);
 
 	// Find ram usage
@@ -142,9 +130,9 @@ NODEINFO * node_info(const char * addr) {
 	}
 	
     if (memTotal > 0) {
-        info->ram_usage = (double)(memTotal - memFree - buffers - cached - SReclaim - Shmem)/memTotal;
+        info.ram_usage = (double)(memTotal - memFree - buffers - cached - SReclaim - Shmem)/memTotal;
     } else {
-        info->ram_usage = 0.0;
+        info.ram_usage = 0.0;
     }
 
     free(cont2);
@@ -188,15 +176,14 @@ void updateNodeHealth() {
 		cJSON * host = cJSON_GetObjectItem(node, "hostname");
 		if (!cJSON_IsString(host) || !host->valuestring) continue;
 
-		NODEINFO * ni = node_info(host->valuestring);
-		if (!ni) continue;
+		NODEINFO ni = node_info(host->valuestring);
 
-		fprintf(out, "\nNode: %s\nInfo:\nCPU Use: %.2f\nCore Usage:\n", host->valuestring, ni->cpuUse);
-		for (int j = 0; j < ni->num_cores; j++) {
-			fprintf(out, "Core slot %d usage: %.2f\n", j, ni->coreUse[j]);
+		fprintf(out, "\nNode: %s\nInfo:\nCPU Use: %.2f\nCore Usage:\n", host->valuestring, ni.cpuUse);
+		for (int j = 0; j < ni.num_cores; j++) {
+			fprintf(out, "Core slot %d usage: %.2f\n", j, ni.coreUse[j]);
 		}
-		fprintf(out, "\nRAM Usage: %.2f\n", ni->ram_usage * 100.0);
-		free(ni);
+		fprintf(out, "\nRAM Usage: %.2f\n", ni.ram_usage * 100.0);
+
 	}
 
 	fclose(out);
@@ -204,11 +191,8 @@ void updateNodeHealth() {
 }
 
 
-HEALTH *updateNodeHealth_TUI(void) {
+HEALTH updateNodeHealth_TUI(void) {
 	ConfigInfo *config = get_config_info();
-	if (config == NULL) {
-		return NULL;
-	}
 
 	char file_path[150];
 
@@ -218,25 +202,13 @@ HEALTH *updateNodeHealth_TUI(void) {
 	cJSON *root = read_json(file_path);
 	pthread_mutex_unlock(&file_lock);
 
-	if (root == NULL) {
-		return NULL;
-	}
-
-	cJSON *node_array =
-	cJSON_IsObject(root)
-	? cJSON_GetObjectItemCaseSensitive(root, "nodes")
-	: NULL;
+	cJSON *node_array = cJSON_IsObject(root) ? cJSON_GetObjectItemCaseSensitive(root, "nodes") : NULL;
 
 	if (!cJSON_IsArray(node_array)) {
 		cJSON_Delete(root);
-		return NULL;
 	}
 
-	HEALTH *health = calloc(1, sizeof(*health));
-	if (health == NULL) {
-		cJSON_Delete(root);
-		return NULL;
-	}
+	HEALTH health;
 
 	cJSON *node = NULL;
 	int nodes = 0;
@@ -253,29 +225,25 @@ HEALTH *updateNodeHealth_TUI(void) {
 			continue;
 		}
 
-		NODEINFO *ni = node_info(host->valuestring);
-		if (ni == NULL) {
-			continue;
-		}
+		NODEINFO ni = node_info(host->valuestring);
 
-		health->tot_core[nodes] = ni->cpuUse;
+		health.tot_core[nodes] = ni.cpuUse;
 
-		int core_count = ni->num_cores;
+		int core_count = ni.num_cores;
 		if (core_count > MAX_CORES) {
 			core_count = MAX_CORES;
 		}
 
 		for (int j = 0; j < core_count; j++) {
-			health->cores[nodes][j] = ni->coreUse[j];
+			health.cores[nodes][j] = ni.coreUse[j];
 		}
 
-		health->RAM[nodes] = ni->ram_usage;
+		health.RAM[nodes] = ni.ram_usage;
 
-		free(ni);
 		nodes++;
 	}
 
-	health->num_nodes = nodes;
+	health.num_nodes = nodes;
 
 	cJSON_Delete(root);
 	return health;

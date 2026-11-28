@@ -12,14 +12,12 @@
 #include "../includes/logger.h"
 
 #define PORT 5000
-#define BUFFER_SIZE 1000
-#define BUFFER_MAX 1024
 
 void set_all_Free() {
     ConfigInfo * config;
     config = get_config_info();
 
-    char file_name[200];
+    char file_name[BUFFER_MAX];
     sprintf(file_name, "%s/nodes.json", config->data_dir);
     //printf("File name%s\n", file_name);
     cJSON * node_array = read_json(file_name);
@@ -53,7 +51,7 @@ void update_status(int core, char * host) {
     ConfigInfo * config;
     config = get_config_info();
 
-    char file_name[40];
+    char file_name[BUFFER_MAX];
     pthread_mutex_lock(&file_lock);
     sprintf(file_name, "%s/nodes.json", config->data_dir);
 
@@ -203,8 +201,8 @@ char * from_node_ssh(const char * ip) {
 
     // For CPUs
 	char cmd[400];
-	char * ret = malloc(BUFFER_SIZE);
-	memset(ret,0, BUFFER_SIZE);
+	char * ret = malloc(BUFFER_MAX);
+	memset(ret,0, BUFFER_MAX);
 	
 	sprintf(cmd, "ssh $USER@%s \"cat /proc/stat\" > stat.txt", ip);
 	if (system(cmd) != 0) {
