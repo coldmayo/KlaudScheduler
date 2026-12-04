@@ -92,6 +92,6 @@ int main(int argc, char ** argv) {
         perror("Failed to create nodes.json");
     }
 
-    cJSON_Delete(jobs_array);
+    cJSON_Delete(json_root);
     return 0;
 }

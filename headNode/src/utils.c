@@ -116,6 +116,7 @@ static void load_config(void) {
             else if (strcmp(key, "set-priority") == 0) sprintf(info->priority_type, "%s", val);
             else if (strcmp(key, "set-nodes-strat") == 0) sprintf(info->get_nodes_strat, "%s", val);
             else if (strcmp(key, "set-dir") == 0) sprintf(info->dir, "%s", val);
+            else if (strcmp(key, "policy-type") == 0) sprintf(info->policy_type, "%s", val);
             else if (strcmp(key, "ignore-host") == 0) {
                 for (char *h = val; h && n_hosts < MAX_IGNORE_HOSTS;
                      h = strtok_r(NULL, " \t", &save)) {
@@ -126,7 +127,6 @@ static void load_config(void) {
         }
         fclose(f);
     }
-
     config_cache = info;
 }
 

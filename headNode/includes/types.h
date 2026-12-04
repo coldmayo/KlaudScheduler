@@ -4,6 +4,7 @@
 #include "../src/cJSON.h"
 #include <time.h>
 #include <stdbool.h>
+
 #define BUFFER_MAX 1024
 #define MAX_CORES 256
 #define MAX_NODES 100
@@ -14,6 +15,7 @@
 typedef struct {
     int num_nodes;
     int core_nums[MAX_CORES];
+    bool core_in_use[MAX_CORES];
 } CLUSTERINFO;
 
 typedef struct {
@@ -60,6 +62,7 @@ typedef struct {
 
 typedef struct {
 	char priority_type[BUFFER_MAX];
+	char policy_type[BUFFER_MAX];
 	bool lottery;
 	bool aging;
 	char ignore_hosts[MAX_HOSTS][BUFFER_MAX];

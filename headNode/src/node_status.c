@@ -10,6 +10,8 @@
 #include "../includes/utils.h"
 #include "../includes/logger.h"
 
+// Data to add: wait time (average and max), Utilization over time (busy core-seconds divided by available core-seconds)
+
 CLUSTERINFO cluster_info(void) {
 	const ConfigInfo *config = get_config_info();
 	CLUSTERINFO info;
@@ -34,8 +36,7 @@ CLUSTERINFO cluster_info(void) {
 			break;
 		}
 
-		cJSON *cpu_object =
-		cJSON_GetObjectItemCaseSensitive(node, "cpus");
+		cJSON *cpu_object = cJSON_GetObjectItemCaseSensitive(node, "cpus");
 
 		if (!cJSON_IsObject(cpu_object)) {
 			continue;
@@ -43,8 +44,10 @@ CLUSTERINFO cluster_info(void) {
 
 		int core_count = 0;
 		cJSON *cpu = NULL;
+		cJSON * avail;
 
 		cJSON_ArrayForEach(cpu, cpu_object) {
+    		avail = cJSON_GetObjectItem(cpu, "avail");
 			core_count++;
 		}
 
@@ -218,8 +221,7 @@ HEALTH updateNodeHealth_TUI(void) {
 			break;
 		}
 
-		cJSON *host =
-		cJSON_GetObjectItemCaseSensitive(node, "hostname");
+		cJSON *host = cJSON_GetObjectItemCaseSensitive(node, "hostname");
 
 		if (!cJSON_IsString(host) || host->valuestring == NULL) {
 			continue;

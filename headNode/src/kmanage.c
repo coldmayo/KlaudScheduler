@@ -22,6 +22,7 @@ void show_health(HEALTH health, int index) {
 
         for (int j = 0; j < MAX_CORES; j++) {
             mvprintw(8 + j, 0, "Core %d: %.2f%%", j, health.cores[index][j] * 100.0);
+            
         }
     } else {
         mvprintw(4, 0, "No node health data available.");

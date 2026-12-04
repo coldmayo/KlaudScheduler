@@ -15,6 +15,7 @@
 
 #include "../includes/utils.h"
 #include "../includes/current_jobs.h"
+#include "../includes/place_policy.h"
 #include "../includes/types.h"
 #include "../includes/nodes_list.h"
 #include "../includes/node_status.h"
@@ -257,7 +258,6 @@ void * execute_job(void * args) {
 }
 
 void cpu_avail(int cpu_num, CPUout * c) {
-
     memset(c, 0, sizeof *c);
 
     if (cpu_num <= 0 || cpu_num > MAX_CPUS) return;
@@ -287,35 +287,14 @@ void cpu_avail(int cpu_num, CPUout * c) {
         return;
     }
 
-    int found = 0;
-    cJSON * node;
-    cJSON_ArrayForEach(node, node_array) {
-        const cJSON *host = cJSON_GetObjectItem(node, "hostname");
-        const cJSON *cpus = cJSON_GetObjectItem(node, "cpus");
-        if (!cJSON_IsString(host) || !cJSON_IsArray(cpus)) continue;
-
-        // Skip the whole node if its hostname won't fit
-        if (strlen(host->valuestring) >= MAX_HOSTS) continue;
-
-        cJSON *item;
-        cJSON_ArrayForEach(item, cpus) {
-            const cJSON *core = cJSON_GetObjectItem(item, "core #");
-            const cJSON *status = cJSON_GetObjectItem(item, "avail");
-            if (!cJSON_IsString(core) || !cJSON_IsString(status)) continue;
-            if (strcmp(status->valuestring, "FREE") != 0) continue;
-
-            memcpy(c->hosts[found], host->valuestring, strlen(host->valuestring) + 1);
-            c->cpu_cores[found] = atoi(core->valuestring);
-            if (++found >= cpu_num) goto scan_done;
-        }
+    int found;
+    if (strcmp(config->policy_type, "Fat-Tree") == 0) {
+        found = packed_policy(node_array, cpu_num, c);
+    } else {
+        found = standard_policy(node_array, cpu_num, c);
     }
-    scan_done:
-    cJSON_Delete(root);
 
-    if (found < cpu_num) {
-        //memset(c, 0, sizeof *c);
-        return;
-    }
+    if (found < cpu_num) return;
 
     c->num_hosts = found;
     c->free = true;
