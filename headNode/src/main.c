@@ -2,9 +2,14 @@
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+#include <sys/types.h>
+#include <pwd.h>
+
 #include "../includes/current_jobs.h"
 #include "../includes/types.h"
 #include "../includes/klaud_files.h"
+#include "../includes/user_data.h"
 
 const char *list[7] = {"--num_cores", "--command", "--outfile", "--file", "--help", "--max_time"};
 
@@ -159,8 +164,16 @@ wrong:
     printf("Command: %s\n", job.command);
     int id = gen_id();
     printf("Job ID: %d\n", id);
-    save_job(id, job.command, job.cores, "idk", 0, get_priority(0, job.cores, id), job.outfile, "QUEUED", job.max_time);
 
+    uid_t uid = getuid();
+    struct passwd *pw = getpwuid(uid);
+
+	if (init_userData() != 0 || new_user(uid) != 0) {
+    	printf("Failed to initialize user account\n");
+	}
+
+    save_job(id, job.command, job.cores, "idk", 0, get_priority(0, job.cores, id, pw->pw_name), job.outfile, "QUEUED", job.max_time);
+	
     free(job.command);
     return 0;
 }

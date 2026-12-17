@@ -70,7 +70,7 @@ int init_userData(void) {
     return rc;
 }
 
-int new_user(uid_t uid) {
+int new_user(pid_t uid) {
     char path[PATH_MAX];
     if (users_path(path, sizeof(path)) != 0) return -1;
 
@@ -101,6 +101,7 @@ int new_user(uid_t uid) {
     cJSON_AddStringToObject(user, "user", pw->pw_name);
     cJSON_AddNumberToObject(user, "storage_usage_bytes", 0);
     cJSON_AddNumberToObject(user, "cpu_seconds_used", 0);
+    cJSON_AddNumberToObject(user, "tot_processors_used", 0);
     cJSON_AddNumberToObject(user, "jobs_submitted", 0);
     cJSON_AddNumberToObject(user, "jobs_completed", 0);
     cJSON_AddNumberToObject(user, "jobs_failed", 0);
@@ -213,6 +214,36 @@ static int user_set_string(const char *name, UserStrField field, const char *val
     return rc;
 }
 
+// Pass -1 for the unused field. Returns a copy (cJSON_Delete it), or NULL.
+cJSON *user_return(const char *name, UserField int_f, UserStrField str_f) {
+    if (!name) return NULL;
+
+    const char *key = NULL;
+    if ((int)int_f >= 0 && (int)int_f < USER_FIELD_COUNT) {
+        key = user_field_keys[int_f];
+    } else if ((int)str_f >= 0 && (int)str_f < 4) {
+        key = user_str_keys[str_f];
+    } else {
+        log_message("user_return: no valid field requested", WARN);
+        return NULL;
+    }
+
+    char path[PATH_MAX];
+    if (users_path(path, sizeof(path)) != 0) return NULL;
+
+    cJSON *users = read_json(path);
+    cJSON *user = find_user(users, name);
+    if (!user) {
+        log_message("user_return: username not recognized", WARN);
+        cJSON_Delete(users);
+        return NULL;
+    }
+
+    cJSON *item = cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(user, key), 1);
+    cJSON_Delete(users);
+    return item;
+}
+
 int update_storageUse(const char *name, double add) {
     return user_update(name, USER_STORAGE_USE, add, 0);
 }
@@ -228,10 +259,38 @@ int record_job_completed(const char *name) {
 int record_job_failed(const char *name) {
     return user_update(name, USER_JOBS_FAILED, 1, 0);
 }
+int update_cpu_sec(const char * name, double seconds) {
+    return user_update(name, USER_CPU_SECONDS, seconds, 0);
+}
+
+int update_proc_used(const char *name, int num) {
+    return user_update(name, USER_PROCESSORS_USED, num, 0);
+}
 
 int chg_email(const char *name, const char *email) {
     return user_set_string(name, USER_STR_EMAIL, email);
 }
 int update_project(const char *name, const char *p) {
     return user_set_string(name, USER_STR_PROJECT, p);
+}
+
+char *project_return(const char *name) {
+    cJSON *item = user_return(name, -1, USER_STR_PROJECT);
+    char *s = cJSON_IsString(item) ? strdup(item->valuestring) : NULL;
+    cJSON_Delete(item);
+    return s;   // caller frees
+}
+
+double cpu_sec_return(const char *name) {
+    cJSON *item = user_return(name, USER_CPU_SECONDS, -1);
+    double v = cJSON_IsNumber(item) ? item->valuedouble : 0.0;
+    cJSON_Delete(item);
+    return v;
+}
+
+double proc_used_return(const char *name) {
+    cJSON *item = user_return(name, USER_PROCESSORS_USED, -1);
+    double v = cJSON_IsNumber(item) ? item->valuedouble : 0.0;
+    cJSON_Delete(item);
+    return v;
 }

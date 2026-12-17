@@ -20,6 +20,7 @@
 #include "../includes/nodes_list.h"
 #include "../includes/node_status.h"
 #include "../includes/logger.h"
+#include "../includes/user_data.h"
 
 pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 pthread_cond_t cpu_available = PTHREAD_COND_INITIALIZER;
@@ -105,7 +106,7 @@ cJSON * find_job() {
     return biggest_job;
 }
 
-void clean_up(cJSON * job, CPUout * c, double time) {
+void clean_up(cJSON * job, CPUout * c, double time, JOB_RESULT res) {
     if (!job || !c) {
         log_message("NULL JOB or CPUout in cleanup()", WARN);
         return;
@@ -114,7 +115,7 @@ void clean_up(cJSON * job, CPUout * c, double time) {
     char mess[BUFFER_MAX];
     sprintf(mess, "change job %s status to DONE", id->valuestring);
     log_message(mess, INFO);
-    chg_status(atoi(id->valuestring));
+    chg_status(atoi(id->valuestring), res);
     update_time(time);
     for (int i = 0; c->num_hosts>i && i < 20; i++) {
         //if (c->cpu_cores[i] == 0) continue;
@@ -175,7 +176,9 @@ void * execute_job(void * args) {
     char hosts[BUFFER_MAX];
     char mess[BUFFER_MAX];
     char rankfile_name[BUFFER_MAX] = "";
-    int status = 0;
+
+    int status = -1;
+    JOB_RESULT res = JOB_SPAWN_FAILED;
 
     log_message("Starting Execution", INFO);
     //char cmd[700];
@@ -193,9 +196,11 @@ void * execute_job(void * args) {
         log_message("Failed to duplicate JSON info for job :(", INFO);
         goto release;
     }
+    
 	cJSON * run = cJSON_GetObjectItem(job_copy, "command");
 	cJSON * id = cJSON_GetObjectItem(job_copy, "job_id");
 	cJSON * outf = cJSON_GetObjectItem(job_copy, "output");
+	cJSON * user = cJSON_GetObjectItem(job_copy, "user");
 
     if (!config || !cJSON_IsString(run) || !cJSON_IsString(id)) {
         log_message("execute_job: bad job or config", ERROR);
@@ -222,22 +227,37 @@ void * execute_job(void * args) {
 	//snprintf(cmd, sizeof(cmd), "mpirun --host %s --map-by rankfile:file=%s ./%s > \"%s\" 2>&1", hosts, rankfile_name, run->valuestring, outfile);
     //printf("CMD: %s\n", cmd);
     pid_t pid = spawn_job(hosts, rankfile_name, run->valuestring, outfile);
+    int exit_code = -1;
     if (pid < 0) {
         log_message("Failed to spawn job", DEBUG);
     } else {
         set_job_pid(atoi(id->valuestring), pid);
         pid_t r;
-        do { r = waitpid(pid, &status, 0); } while (r == -1 && errno == EINTR);
+        do {
+            r = waitpid(pid, &status, 0);
+        } while (r == -1 && errno == EINTR);
 
         set_job_pid(atoi(id->valuestring), 0);
-        if (WIFSIGNALED(status)) {
+        
+        if (r == -1) {
+            res = JOB_FAILED;
+            log_message("Job failed\n", WARN);
+            record_job_failed(user->valuestring);
+        } else if (WIFSIGNALED(status)) {
             sprintf(mess, "Job killed by signal %d\n", WTERMSIG(status));
             log_message(mess, INFO);
-        }
-        else if (WIFEXITED(status) && WEXITSTATUS(status) != 0) {
-            sprintf(mess, "Run failed, status=%d\n", WEXITSTATUS(status));
-            log_message(mess, INFO);
-        }
+            res = JOB_KILLED;
+        } else if (WIFEXITED(status)) {
+        	exit_code = WEXITSTATUS(status);
+        	if (exit_code == 0) {
+            	res = JOB_OK;
+            	record_job_completed(user->valuestring);
+        	} else {
+            	res = JOB_FAILED;
+            	record_job_failed(user->valuestring);
+        	}
+    	}
+    	record_job_submitted(user->valuestring);
     }
 
     log_message("Finished!", INFO);
@@ -246,7 +266,9 @@ void * execute_job(void * args) {
     release:
         time(&end);
         pthread_mutex_lock(&lock);
-        clean_up(job_copy, &c, difftime(end, start));
+        update_proc_used(user->valuestring, c.num_hosts);
+        update_cpu_sec(user->valuestring, difftime(end, start));
+        clean_up(job_copy, &c, difftime(end, start), res);
         pthread_cond_signal(&cpu_available);   // signal while holding the lock
         pthread_mutex_unlock(&lock);
 
@@ -363,7 +385,7 @@ int main() {
                 cpu_avail(cpuNum, &c);
             }
 
-            chg_status(atoi(job_id->valuestring));
+            chg_status(atoi(job_id->valuestring), JOB_NONE);
             for (int j = 0; j < c.num_hosts; j++)
                 update_status(c.cpu_cores[j], c.hosts[j]);
 
@@ -371,7 +393,7 @@ int main() {
         pthread_t thread;
         if (!input) {
             log_message("malloc failed", ERROR);
-            clean_up(job, &c, 0);              // release cores
+            clean_up(job, &c, 0, JOB_NONE);              // release cores
             cJSON_Delete(job);
         } else {
             input->job = job;                  // thread now owns it
@@ -379,7 +401,7 @@ int main() {
             input->start = start;
             if (pthread_create(&thread, &attr, execute_job, input) != 0) {
                 log_message("Failed to make pthread", ERROR);
-                clean_up(job, &c, 0);
+                clean_up(job, &c, 0, JOB_NONE);
                 cJSON_Delete(job);
                 free(input);
             }

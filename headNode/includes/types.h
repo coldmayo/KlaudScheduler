@@ -12,6 +12,14 @@
 #define MAX_COMMS 64
 #define MAX_CPUS 64
 
+typedef enum {
+    JOB_OK,
+    JOB_FAILED,
+    JOB_KILLED,
+    JOB_SPAWN_FAILED,
+    JOB_NONE
+} JOB_RESULT;
+
 typedef struct {
     int num_nodes;
     int core_nums[MAX_CORES];
@@ -71,5 +79,10 @@ typedef struct {
 	char data_dir[BUFFER_MAX];
 	char log_dir[BUFFER_MAX];
 } ConfigInfo;
+
+typedef struct {
+    double shares;
+    char project[BUFFER_MAX];
+} Shares;
 
 #endif // types_h_INCLUDED

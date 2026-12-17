@@ -13,6 +13,8 @@
 #include "../includes/types.h"
 #include "../includes/current_jobs.h"
 #include "../includes/logger.h"
+#include "../includes/share.h"
+#include "../includes/user_data.h"
 
 // Possible job status: RUNNING, QUEUED, DONE, CANCELLED
 
@@ -124,7 +126,7 @@ int cancel_job(int id_, bool force) {
     } else if (strcmp(st, "CANCELLED") == 0) {
         sprintf(mess, "Job %d already cancelled", id_);
         log_message(mess, DEBUG);
-    } else if (strcmp(st, "DONE") == 0) {
+    } else if (strcmp(st, "DONE") == 0 || strcmp(st, "FAILED") == 0   || strcmp(st, "KILLED") == 0 || strcmp(st, "SPAWN_FAILED") == 0) {
         sprintf(mess, "Job %d already finished", id_);
         log_message(mess, DEBUG);
     } else {
@@ -139,7 +141,7 @@ int cancel_job(int id_, bool force) {
 }
 
 // Higher the priority # the quicker it gets run
-double get_priority(int time, int cpus, int id) {
+double get_priority(int time, int cpus, int id, const char * name) {
     const ConfigInfo * config = get_config_info();
     if (!config) {
         log_message("get_priority: config unavailable", WARN);
@@ -161,6 +163,9 @@ double get_priority(int time, int cpus, int id) {
 		prior = (time*weights[0]) + (cpus*weights[1]) + (ticket*weights[3]);
 	} else if (strcmp(config->priority_type, "FIFO") == 0) {
     	prior = (time*weights[0]) + (pos*weights[2]) + (ticket*weights[3]);
+	} else if (strcmp(config->priority_type, "FAIR_SHARE") == 0) {
+        double S = share_norm(name);
+        prior = S > 0.0 ? pow(2.0, -U_norm(name) / S) : 0.0;
 	} else {
     	sprintf(mess, "Does not understand selected proirity system, assuming FIFO\n");
     	log_message(mess, WARN);
@@ -195,7 +200,7 @@ int gen_id(void) {
     return ind+1;
 }
 
-int chg_status(int id_) {
+int chg_status(int id_, JOB_RESULT res) {
 
     const ConfigInfo * config = get_config_info();
     if (!config) {
@@ -221,7 +226,20 @@ int chg_status(int id_) {
             cJSON_AddNumberToObject(job, "start_time", (double)time(NULL));
             break;
         } else if (strcmp(id->valuestring, job_id) == 0 && strcmp(status->valuestring, "RUNNING") == 0) {
-            cJSON_ReplaceItemInObject(job, "status", cJSON_CreateString("DONE"));
+            switch (res) {
+                case JOB_FAILED:
+                    cJSON_ReplaceItemInObject(job, "status", cJSON_CreateString("FAILED"));
+                    break;
+                case JOB_KILLED:
+                    cJSON_ReplaceItemInObject(job, "status", cJSON_CreateString("KILLED"));
+                    break;
+                case JOB_OK:
+                    cJSON_ReplaceItemInObject(job, "status", cJSON_CreateString("OK"));
+                    break;
+                default:
+                    cJSON_ReplaceItemInObject(job, "status", cJSON_CreateString("SPAWN FAILED"));
+                    break;
+			}
             break;
         }
     }
@@ -262,23 +280,23 @@ void update_time(double elapsed) {
     cJSON *job = NULL;
     cJSON_ArrayForEach(job, jobs) {
         cJSON *status = cJSON_GetObjectItem(job, "status");
-        cJSON *id     = cJSON_GetObjectItem(job, "job_id");
+        cJSON *id = cJSON_GetObjectItem(job, "job_id");
+        cJSON * user = cJSON_GetObjectItemCaseSensitive(job, "user");
         if (!cJSON_IsString(status) || !cJSON_IsString(id)) continue;
 
         if (strcmp(status->valuestring, "QUEUED") == 0) {
-            cJSON *t    = cJSON_GetObjectItem(job, "time");
+            cJSON *t = cJSON_GetObjectItem(job, "time");
             cJSON *prio = cJSON_GetObjectItem(job, "priority");
-            cJSON *cpu  = cJSON_GetObjectItem(cJSON_GetObjectItem(job, "resources"), "cpu");
+            cJSON *cpu = cJSON_GetObjectItem(cJSON_GetObjectItem(job, "resources"), "cpu");
             if (!cJSON_IsNumber(t) || !cJSON_IsNumber(prio) || !cJSON_IsNumber(cpu)) continue;
 
             cJSON_SetNumberValue(t, t->valuedouble + elapsed);
-            cJSON_SetNumberValue(prio,
-                                 get_priority(t->valuedouble, cpu->valueint, atoi(id->valuestring)));
+            cJSON_SetNumberValue(prio, get_priority(t->valuedouble, cpu->valueint, atoi(id->valuestring), user->valuestring));
             dirty = true;
 
         } else if (strcmp(status->valuestring, "RUNNING") == 0) {
             cJSON *start = cJSON_GetObjectItem(job, "start_time");
-            cJSON *maxt  = cJSON_GetObjectItem(job, "max_time");
+            cJSON *maxt = cJSON_GetObjectItem(job, "max_time");
             if (!cJSON_IsNumber(start) || !cJSON_IsNumber(maxt)) continue;
 
             if (maxt->valuedouble > 0 && start->valuedouble > 0 &&
@@ -358,6 +376,7 @@ void save_job(int id, const char *comm, int cpu, const char *mem, int gpu, doubl
     cJSON *job = cJSON_CreateObject();
     cJSON_AddStringToObject(job, "job_id", cJSON_Print(cJSON_CreateNumber(id)));
     cJSON_AddStringToObject(job, "user", pw->pw_name);
+    cJSON_AddStringToObject(job, "project", project_return(pw->pw_name));
     cJSON_AddStringToObject(job, "command", comm);
     cJSON_AddNumberToObject(job, "PID", -1);
     cJSON *resources = cJSON_CreateObject();

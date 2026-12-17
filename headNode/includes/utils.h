@@ -17,5 +17,6 @@ int get_dispatch_count(void);
 int save_json(const char *path, cJSON *root);
 int lock_jobs(void);
 void unlock_jobs(int fd);
+bool contains_str(char *arr[], int size, const char *target);
 
 #endif // utils_h_INCLUDED
